@@ -1,0 +1,9 @@
+num-cajas,disciplina,Espera prom. (min),Desv. espera (min),% espera > 5 min,Cola máx.,Utilización (%),Atendidos
+2,cola-unica,48.66,29.46,92.8,104.3,99.23,382.0
+2,colas-multiples,54.52,31.82,92.24,109.4,98.35,377.3
+3,cola-unica,2.74,3.25,20.96,16.2,82.53,477.9
+3,colas-multiples,3.01,3.97,23.03,16.8,83.62,491.1
+4,cola-unica,0.5,1.11,1.5,8.5,61.57,476.1
+4,colas-multiples,0.82,1.96,5.32,9.3,61.87,478.6
+5,cola-unica,0.09,0.35,0.02,5.0,49.83,480.1
+5,colas-multiples,0.24,1.01,1.26,5.8,49.81,481.5

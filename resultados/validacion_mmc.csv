@@ -1,0 +1,5 @@
+cajas,rho teórico (%),utilización sim. (%),Wq teórico (min),Wq simulado (min),error rel. espera (%),p-valor espera,error rel. utilización (%),p-valor utilización
+2,125.0,99.228,inf,48.661,,,,
+3,83.333,82.528,3.511,2.743,21.868,0.043,0.966,0.68
+4,62.5,61.574,0.533,0.501,5.994,0.631,1.481,0.522
+5,50.0,49.827,0.13,0.095,27.176,0.016,0.345,0.874

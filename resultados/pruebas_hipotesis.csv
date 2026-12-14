@@ -1,0 +1,9 @@
+comparación,media A,media B,reducción (%),p Welch,p Mann-Whitney,¿significativo?
+H1: 2 cajas – única (A) vs múltiples (B),48.661,54.525,10.8,0.22445,0.12066,No
+H1: 3 cajas – única (A) vs múltiples (B),2.743,3.014,9.0,0.2404,0.17235,No
+H1: 4 cajas – única (A) vs múltiples (B),0.501,0.818,38.7,0.0021,0.00863,Sí
+H1: 5 cajas – única (A) vs múltiples (B),0.095,0.241,60.5,0.00012,0.00029,Sí
+H2: cola-unica – 4 cajas (A) vs 3 cajas (B),0.501,2.743,81.7,3e-05,9e-05,Sí
+H3: cola-unica – 5 cajas (A) vs 4 cajas (B),0.095,0.501,81.1,6e-05,9e-05,Sí
+H2: colas-multiples – 4 cajas (A) vs 3 cajas (B),0.818,3.014,72.9,0.0,9e-05,Sí
+H3: colas-multiples – 5 cajas (A) vs 4 cajas (B),0.241,0.818,70.6,0.0,9e-05,Sí
