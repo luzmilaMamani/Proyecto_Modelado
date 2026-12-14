@@ -23,6 +23,7 @@ resultados/  simulacion_cajas_escenarios-table.csv   Salida de BehaviorSpace (80
              figuras/                         Gráficos del informe
 analisis/    analisis_escenarios_simulacion.ipynb   Análisis estadístico (Google Colab)
 informe/     Informe_Final.pdf                Informe con metodología, validación, escenarios y conclusiones
+presentacion/ Presentacion_Simulacion_Colas.pdf  Diapositivas de la defensa
 ```
 
 ## Cómo ejecutar el modelo
@@ -60,4 +61,6 @@ informe/     Informe_Final.pdf                Informe con metodología, validaci
 - **Propuesta de mejora:** en hora pico, **4 cajas con fila única**. La espera baja un 83 % (de 3,0 a 0,5 min) y solo el 1,5 % de los clientes espera más de 5 min.
 
 ## Video de presentación
-[Enlace al video]
+Video con la exposición y la demostración del modelo en NetLogo (3 min 31 s):
+
+[Ver video en Google Drive](https://drive.google.com/file/d/1t0E9pAMZshx8unxAOv3i9tnzdWzyqGJg/view?usp=sharing)
