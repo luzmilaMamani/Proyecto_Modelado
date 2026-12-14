@@ -1,0 +1,385 @@
+<?xml version="1.0" encoding="utf-8"?>
+<model version="NetLogo 7.0.4" snapToGrid="false">
+  <code><![CDATA[;; ============================================================
+;; Simulación de colas en cajas de atención (banco / supermercado)
+;; Modelo Basado en Agentes - NetLogo 6.4
+;; 1 tick = 1 segundo
+;; ============================================================
+
+globals [
+  cola-global      ;; lista de clientes esperando (política cola única)
+  esperas          ;; lista de tiempos de espera (minutos) de cada cliente atendido
+  atendidos        ;; clientes que pasaron a caja
+  llegadas         ;; clientes que llegaron al sistema
+  max-cola         ;; longitud máxima de cola observada
+  tiempo-cierre    ;; ticks totales de la jornada
+]
+
+breed [cajas caja]
+breed [clientes cliente]
+
+cajas-own [
+  cliente-actual   ;; cliente que se está atendiendo (nobody si está libre)
+  restante         ;; segundos que faltan para terminar la atención
+  cola-propia      ;; lista de clientes (política colas múltiples)
+  tiempo-ocupada   ;; segundos acumulados atendiendo
+]
+
+clientes-own [
+  t-llegada        ;; tick en que llegó
+  t-servicio       ;; segundos de atención que necesita
+]
+
+;; ------------------------------------------------------------
+to setup
+  clear-all
+  set cola-global []
+  set esperas []
+  set atendidos 0
+  set llegadas 0
+  set max-cola 0
+  set tiempo-cierre horas-simulacion * 3600
+  ask patches [ set pcolor 9.9 ]
+  let i 0
+  repeat num-cajas [
+    create-cajas 1 [
+      set shape "square"
+      set color blue
+      set size 1.5
+      setxy (-15 + (30 / num-cajas) * (i + 0.5)) 13
+      set cliente-actual nobody
+      set restante 0
+      set cola-propia []
+      set tiempo-ocupada 0
+      set label (word "C" (i + 1))
+      set label-color black
+    ]
+    set i i + 1
+  ]
+  reset-ticks
+end
+
+;; ------------------------------------------------------------
+to go
+  if ticks >= tiempo-cierre [ stop ]
+  llegada-clientes
+  asignar-y-atender
+  set max-cola max list max-cola largo-cola
+  if ticks mod 15 = 0 [ dibujar-colas ]
+  tick
+end
+
+;; Llegadas: proceso de Poisson aproximado (Bernoulli por segundo)
+;; P(llegada en 1 s) = 1 / (60 * tiempo-entre-llegadas)
+to llegada-clientes
+  if random-float 1 < 1 / (60 * tiempo-entre-llegadas) [
+    set llegadas llegadas + 1
+    create-clientes 1 [
+      set shape "person"
+      set color orange
+      set size 1
+      set hidden? true
+      set t-llegada ticks
+      set t-servicio generar-servicio
+      ifelse disciplina = "cola-unica"
+      [ set cola-global lput self cola-global ]
+      [
+        ;; elige la caja con menos gente (cola + el que está siendo atendido)
+        let destino min-one-of cajas [ length cola-propia + (ifelse-value (cliente-actual = nobody) [0] [1]) ]
+        ask destino [ set cola-propia lput myself cola-propia ]
+      ]
+    ]
+  ]
+end
+
+;; Tiempo de servicio en segundos (mínimo 10 s)
+to-report generar-servicio
+  let media 60 * tiempo-servicio-medio
+  let t 0
+  ifelse distribucion-servicio = "exponencial"
+  [ set t random-exponential media ]
+  [ set t random-normal media (0.3 * media) ]
+  report max list 10 t
+end
+
+to asignar-y-atender
+  ask cajas [
+    ;; 1) avanzar la atención en curso
+    if cliente-actual != nobody [
+      set restante restante - 1
+      set tiempo-ocupada tiempo-ocupada + 1
+      if restante <= 0 [
+        ask cliente-actual [ die ]
+        set cliente-actual nobody
+      ]
+    ]
+    ;; 2) si la caja está libre, llamar al siguiente cliente
+    if cliente-actual = nobody [
+      let siguiente nobody
+      ifelse disciplina = "cola-unica"
+      [ if not empty? cola-global [
+          set siguiente first cola-global
+          set cola-global but-first cola-global ] ]
+      [ if not empty? cola-propia [
+          set siguiente first cola-propia
+          set cola-propia but-first cola-propia ] ]
+      if siguiente != nobody [
+        set cliente-actual siguiente
+        set restante [t-servicio] of siguiente
+        set esperas lput ((ticks - [t-llegada] of siguiente) / 60) esperas
+        set atendidos atendidos + 1
+        ask siguiente [
+          move-to myself
+          set ycor ycor - 1.5
+          set color green
+          set hidden? false
+        ]
+      ]
+    ]
+  ]
+end
+
+;; Solo visual: ubica a los clientes en sus filas
+to dibujar-colas
+  ifelse disciplina = "cola-unica" [
+    let k 0
+    foreach cola-global [ c ->
+      let y 9 - 1.2 * floor (k / 29)
+      ask c [
+        ifelse y > -15.5
+        [ setxy (-14 + (k mod 29)) y  set hidden? false ]
+        [ set hidden? true ]
+      ]
+      set k k + 1
+    ]
+  ] [
+    ask cajas [
+      let x xcor
+      let k 0
+      foreach cola-propia [ c ->
+        let y 10 - k
+        ask c [
+          ifelse y > -15.5
+          [ setxy x y  set hidden? false ]
+          [ set hidden? true ]
+        ]
+        set k k + 1
+      ]
+    ]
+  ]
+end
+
+;; ---------------- Indicadores (salidas) ----------------
+to-report largo-cola
+  ifelse disciplina = "cola-unica"
+  [ report length cola-global ]
+  [ report sum [length cola-propia] of cajas ]
+end
+
+to-report espera-promedio
+  ifelse empty? esperas [ report 0 ] [ report mean esperas ]
+end
+
+to-report espera-desv
+  ifelse length esperas < 2 [ report 0 ] [ report standard-deviation esperas ]
+end
+
+to-report utilizacion
+  if ticks = 0 [ report 0 ]
+  report 100 * sum [tiempo-ocupada] of cajas / (ticks * count cajas)
+end
+
+to-report pct-espera-mayor-5
+  ifelse empty? esperas
+  [ report 0 ]
+  [ report 100 * length filter [ w -> w > 5 ] esperas / length esperas ]
+end]]></code>
+  <widgets>
+    <view x="225" wrappingAllowedX="true" y="10" frameRate="30.0" minPycor="-16" height="433" showTickCounter="true" patchSize="13.0" fontSize="10" wrappingAllowedY="true" width="433" tickCounterLabel="segundos" maxPycor="16" updateMode="1" maxPxcor="16" minPxcor="-16"></view>
+    <button x="10" y="10" height="40" disableUntilTicks="false" forever="false" kind="Observer" width="90" sizeVersion="0">setup</button>
+    <button x="105" y="10" height="40" disableUntilTicks="true" forever="true" kind="Observer" width="95" sizeVersion="0">go</button>
+    <slider x="10" step="1" y="60" max="10" display="num-cajas" height="50" min="1" direction="Horizontal" default="3.0" variable="num-cajas" width="190" sizeVersion="0"></slider>
+    <slider x="10" step="0.1" y="117" max="5" display="tiempo-entre-llegadas" height="50" min="0.2" direction="Horizontal" default="1.0" variable="tiempo-entre-llegadas" units="min" width="190" sizeVersion="0"></slider>
+    <slider x="10" step="0.1" y="174" max="10" display="tiempo-servicio-medio" height="50" min="0.5" direction="Horizontal" default="2.5" variable="tiempo-servicio-medio" units="min" width="190" sizeVersion="0"></slider>
+    <slider x="10" step="1" y="231" max="12" display="horas-simulacion" height="50" min="1" direction="Horizontal" default="8.0" variable="horas-simulacion" units="h" width="190" sizeVersion="0"></slider>
+    <chooser x="10" y="288" height="60" variable="disciplina" current="1" display="disciplina" width="190" sizeVersion="0">
+      <choice type="string" value="cola-unica"></choice>
+      <choice type="string" value="colas-multiples"></choice>
+    </chooser>
+    <chooser x="10" y="353" height="60" variable="distribucion-servicio" current="0" display="distribucion-servicio" width="190" sizeVersion="0">
+      <choice type="string" value="exponencial"></choice>
+      <choice type="string" value="normal"></choice>
+    </chooser>
+    <monitor x="10" precision="2" y="423" height="60" fontSize="11" display="Espera promedio (min)" width="190" sizeVersion="0">espera-promedio</monitor>
+    <monitor x="10" precision="1" y="488" height="60" fontSize="11" display="Utilización cajas (%)" width="190" sizeVersion="0">utilizacion</monitor>
+    <monitor x="10" precision="0" y="553" height="60" fontSize="11" display="Cola máx." width="100" sizeVersion="0">max-cola</monitor>
+    <monitor x="115" precision="0" y="553" height="60" fontSize="11" display="Atendidos" width="100" sizeVersion="0">atendidos</monitor>
+    <monitor x="10" precision="1" y="618" height="60" fontSize="11" display="% que espera &gt; 5 min" width="190" sizeVersion="0">pct-espera-mayor-5</monitor>
+    <monitor x="10" precision="2" y="683" height="60" fontSize="11" display="Desv. est. espera (min)" width="190" sizeVersion="0">espera-desv</monitor>
+    <plot x="675" autoPlotX="true" yMax="10.0" autoPlotY="true" yAxis="clientes" y="10" xMin="0.0" height="190" legend="false" xMax="60.0" yMin="0.0" xAxis="tiempo (min)" display="Clientes en cola" width="330" sizeVersion="0">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="cola" color="-2674135" legend="true">
+        <setup></setup>
+        <update>if ticks mod 60 = 0 [ plotxy (ticks / 60) largo-cola ]</update>
+      </pen>
+    </plot>
+    <plot x="675" autoPlotX="true" yMax="5.0" autoPlotY="true" yAxis="minutos" y="210" xMin="0.0" height="190" legend="false" xMax="60.0" yMin="0.0" xAxis="tiempo (min)" display="Espera promedio acumulada" width="330" sizeVersion="0">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="0" display="espera" color="-13345367" legend="true">
+        <setup></setup>
+        <update>if ticks mod 60 = 0 [ plotxy (ticks / 60) espera-promedio ]</update>
+      </pen>
+    </plot>
+    <plot x="675" autoPlotX="true" yMax="10.0" autoPlotY="true" yAxis="clientes" y="410" xMin="0.0" height="190" legend="false" xMax="20.0" yMin="0.0" xAxis="minutos" display="Histograma de tiempos de espera" width="330" sizeVersion="0">
+      <setup></setup>
+      <update></update>
+      <pen interval="1.0" mode="1" display="esperas" color="-10899396" legend="true">
+        <setup></setup>
+        <update>if ticks mod 300 = 0 [ histogram esperas ]</update>
+      </pen>
+    </plot>
+    <note x="230" y="455" backgroundDark="0" fontSize="11" width="430" markdown="false" height="65" textColorDark="-1" textColorLight="-16777216" backgroundLight="0">Cuadros azules = cajas. Verde = cliente siendo atendido. Naranja = cliente en cola. 1 tick = 1 segundo.</note>
+  </widgets>
+  <info><![CDATA[## ¿QUÉ ES? (Propósito - Protocolo ODD)
+
+Modelo basado en agentes de un sistema de atención con cajas (banco o supermercado). Objetivo: predecir el tiempo de espera de los clientes y la utilización de las cajas, y evaluar cuántas cajas y qué política de fila (cola única vs. colas múltiples) minimizan la espera.
+
+## ENTIDADES, VARIABLES DE ESTADO Y ESCALAS
+
+* **Clientes**: t-llegada, t-servicio.
+* **Cajas**: cliente-actual, restante, cola-propia, tiempo-ocupada.
+* **Globales**: cola-global, esperas, atendidos, llegadas, max-cola.
+* Escala temporal: 1 tick = 1 segundo; jornada = horas-simulacion × 3600 ticks.
+* El espacio es solo visual (no influye en la dinámica).
+
+## VISIÓN GENERAL DEL PROCESO Y PLANIFICACIÓN
+
+Cada tick: (1) llegada de clientes, (2) cada caja avanza su atención, libera al cliente y llama al siguiente, (3) se actualizan indicadores, (4) se redibujan las filas cada 15 s.
+
+## CONCEPTOS DE DISEÑO
+
+* Llegadas: proceso de Poisson, P(llegada por segundo) = 1/(60·λ⁻¹).
+* Servicio: exponencial o normal (desv. = 30 % de la media), mínimo 10 s.
+* Colas múltiples: el cliente elige la caja con menos personas.
+* Estocasticidad: llegadas y servicios aleatorios → repetir corridas.
+* Observación: espera promedio, desviación, % espera > 5 min, cola máxima, utilización.
+
+## INICIALIZACIÓN
+
+Sistema vacío, cajas libres, ticks = 0.
+
+## DATOS DE ENTRADA
+
+tiempo-entre-llegadas y tiempo-servicio-medio se estiman con datos observados en el sistema real.
+
+## SUBMODELOS
+
+Utilización = Σ tiempo-ocupada / (ticks × número de cajas) × 100.
+Espera de un cliente = (tick inicio de atención − tick de llegada) / 60.
+
+## CÓMO USARLO
+
+Ajustar los parámetros, presionar setup y luego go. Para los escenarios: Herramientas → BehaviorSpace → "escenarios".]]></info>
+  <turtleShapes>
+    <shape name="default" rotatable="true" editableColorIndex="0">
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="150" y="5"></point>
+        <point x="40" y="250"></point>
+        <point x="150" y="205"></point>
+        <point x="260" y="250"></point>
+      </polygon>
+    </shape>
+    <shape name="person" rotatable="false" editableColorIndex="0">
+      <circle x="110" y="5" marked="true" color="-1920102913" diameter="80" filled="true"></circle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="105" y="90"></point>
+        <point x="120" y="195"></point>
+        <point x="90" y="285"></point>
+        <point x="105" y="300"></point>
+        <point x="135" y="300"></point>
+        <point x="150" y="225"></point>
+        <point x="165" y="300"></point>
+        <point x="195" y="300"></point>
+        <point x="210" y="285"></point>
+        <point x="180" y="195"></point>
+        <point x="195" y="90"></point>
+      </polygon>
+      <rectangle endX="172" startY="79" marked="true" color="-1920102913" endY="94" startX="127" filled="true"></rectangle>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="195" y="90"></point>
+        <point x="240" y="150"></point>
+        <point x="225" y="180"></point>
+        <point x="165" y="105"></point>
+      </polygon>
+      <polygon color="-1920102913" filled="true" marked="true">
+        <point x="105" y="90"></point>
+        <point x="60" y="150"></point>
+        <point x="75" y="180"></point>
+        <point x="135" y="105"></point>
+      </polygon>
+    </shape>
+    <shape name="square" rotatable="false" editableColorIndex="0">
+      <rectangle endX="270" startY="30" marked="true" color="-1920102913" endY="270" startX="30" filled="true"></rectangle>
+    </shape>
+  </turtleShapes>
+  <linkShapes>
+    <shape name="default" curviness="0.0">
+      <lines>
+        <line x="-0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+        <line x="0.0" visible="true">
+          <dash value="1.0"></dash>
+          <dash value="0.0"></dash>
+        </line>
+        <line x="0.2" visible="false">
+          <dash value="0.0"></dash>
+          <dash value="1.0"></dash>
+        </line>
+      </lines>
+      <indicator>
+        <shape name="link direction" rotatable="true" editableColorIndex="0">
+          <line endX="90" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+          <line endX="210" startY="150" marked="true" color="-1920102913" endY="180" startX="150"></line>
+        </shape>
+      </indicator>
+    </shape>
+  </linkShapes>
+  <previewCommands>setup repeat 75 [ go ]</previewCommands>
+  <experiments>
+    <experiment name="escenarios" repetitions="10" sequentialRunOrder="false" runMetricsEveryStep="false">
+      <setup>setup</setup>
+      <go>go</go>
+      <metrics>
+        <metric>espera-promedio</metric>
+        <metric>espera-desv</metric>
+        <metric>pct-espera-mayor-5</metric>
+        <metric>max-cola</metric>
+        <metric>utilizacion</metric>
+        <metric>atendidos</metric>
+      </metrics>
+      <constants>
+        <steppedValueSet variable="num-cajas" first="2" step="1" last="5"></steppedValueSet>
+        <enumeratedValueSet variable="disciplina">
+          <value value="&quot;cola-unica&quot;"></value>
+          <value value="&quot;colas-multiples&quot;"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="tiempo-entre-llegadas">
+          <value value="1"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="tiempo-servicio-medio">
+          <value value="2.5"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="horas-simulacion">
+          <value value="8"></value>
+        </enumeratedValueSet>
+        <enumeratedValueSet variable="distribucion-servicio">
+          <value value="&quot;exponencial&quot;"></value>
+        </enumeratedValueSet>
+      </constants>
+    </experiment>
+  </experiments>
+</model>
